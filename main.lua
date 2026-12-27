@@ -1,0 +1,108 @@
+--- ================= IMPORTS ==============================
+
+local Vector2 = require("src.geometry.vector2")
+local Rectangle = require("src.geometry.rectangle")
+local Robot = require("src.Robot")
+local Fonts = require("src.gui.fonts")
+local Raycaster = require("src.raycaster")
+local World = require("src.World")
+local Viewport = require("src.gui.viewport")
+--- ================= CONSTANTS =============================
+local SCREEN_WIDTH, SCREEN_HEIGHT = love.graphics.getDimensions()
+local CELLS = 30
+local WORLD_SIZE = 600
+local PADDING = 40
+
+local viewport = Viewport:new(WORLD_SIZE, WORLD_SIZE + PADDING * 2)
+local worldCenter = Vector2:new(WORLD_SIZE / 2, WORLD_SIZE / 2)
+--- ================== TEXT OBJECTS ========================
+local headerText = love.graphics.newText(Fonts.michroma.medium)
+
+local footerText = love.graphics.newText(Fonts.michroma.medium, "DDA Raycasting")
+--- ================== WORLD MAP ============================
+
+local world = World:newSquare(CELLS, viewport.width, {
+	{ 0.6, 0.6, 0.6, 1 },
+	{ 0, 0, 0.7, 1 },
+	{ 0, 0, 0, 1 },
+})
+local warehouse = require("src.maps.warehouse")
+
+warehouse(world)
+
+local simulatedWorld = World:newSquare(CELLS, viewport.width, {
+	{ 0.6, 0.6, 0.6, 1 },
+	{ 0, 0, 0.4, 1 },
+	{ 0, 0, 0, 1 },
+})
+simulatedWorld:fill(1, 1, 30, 30, simulatedWorld.Cell.UNKNOWN)
+simulatedWorld:room(1, 1, 30, 30)
+--- ================== RAYCASTER =============================
+
+local caster = Raycaster:new(world)
+
+--- ==================== ROBOT ================================
+local robotVelocity = Vector2:new(0, 0)
+local fov = 45
+local rayCount = 10
+local mainRobot = Robot:new(
+	worldCenter:clone(),
+	Rectangle:new(worldCenter, world.cellWidth * 0.6, world.cellWidth * 0.6),
+	world.cellWidth * 2,
+	math.rad(fov)
+)
+--- ============================================================
+love.graphics.setBackgroundColor(0, 0, 0, 1)
+
+function love.update(dt)
+	if love.keyboard.isDown("q") then
+		fov = math.max(15, fov - 5)
+	end
+	if love.keyboard.isDown("e") then
+		fov = math.min(360, fov + 5)
+	end
+	mainRobot.fov = math.rad(fov)
+	if love.keyboard.isDown("f") then
+		rayCount = math.min(200, rayCount + 3)
+	end
+	if love.keyboard.isDown("g") then
+		rayCount = math.max(10, rayCount - 3)
+	end
+	robotVelocity = Vector2:new(
+		(love.keyboard.isDown("d") and 1 or 0) - (love.keyboard.isDown("a") and 1 or 0),
+		(love.keyboard.isDown("s") and 1 or 0) - (love.keyboard.isDown("w") and 1 or 0)
+	)
+
+	if robotVelocity.x ~= 0 or robotVelocity.y ~= 0 then
+		mainRobot:move(robotVelocity, dt)
+	end
+	mainRobot.rays = caster:castFan(mainRobot.hitbox:center(), mainRobot:getDirection(), mainRobot.fov, rayCount)
+	robotVelocity = Vector2:new(0, 0)
+end
+function love.draw()
+	viewport:begin()
+
+	love.graphics.push()
+	love.graphics.translate(0, PADDING)
+
+	world:draw()
+	mainRobot:draw({ 0, 0, 1, 1 })
+
+	love.graphics.pop()
+
+	love.graphics.setColor(1, 1, 1, 1)
+
+	headerText:set(string.format("Rays: %d | FOV: %d°", rayCount, fov))
+
+	love.graphics.draw(headerText, (SCREEN_WIDTH - headerText:getWidth()) / 2, (PADDING - headerText:getHeight()) / 2)
+
+	love.graphics.draw(
+		footerText,
+		(SCREEN_WIDTH - footerText:getWidth()) / 2,
+		viewport.height - PADDING + (PADDING - footerText:getHeight()) / 2
+	)
+
+	love.graphics.translate(world.cellWidth * world.width + PADDING * 2, PADDING)
+	simulatedWorld:draw()
+	viewport:finish()
+end
