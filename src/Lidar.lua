@@ -4,7 +4,7 @@
 ---@field range number
 ---@field fov number
 ---@field rayCount number
----@field rays Vector2[]
+---@field rays Ray[]
 local Lidar = {}
 Lidar.__index = Lidar
 
